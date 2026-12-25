@@ -14,7 +14,7 @@ So, I built H.A.V.E.. You give it a script and a master voiceover track, and the
 
 I didn't just string together a few basic Python libraries. This thing is heavily optimized for speed and performance:
 
-* **Native FFmpeg C-Bindings (Goodbye MoviePy):** I originally tried using moviepy, but Python-based frame-by-frame rendering is painfully slow. I ripped it out and wrote a custom rendering engine (video\_renderer.py) that constructs massive, complex lavfi filter graphs. It passes the work directly to FFmpeg's zoompan and overlay filters, resulting in 10x-50x faster export times.  
+* **FFmpeg CLI subprocess filter graphs (Goodbye MoviePy):** I originally tried using moviepy, but Python-based frame-by-frame rendering is painfully slow. I ripped it out and wrote a custom rendering engine (video\_renderer.py) that constructs massive, complex lavfi filter graphs and passes them to FFmpeg's zoompan and overlay filters via subprocess calls.  
 * **RapidFuzz Optimized Syncing:** The two-pass anchoring algorithm that matches your script to Whisper's output uses rapidfuzz under the hood. It’s exponentially faster than standard difflib for text alignment.  
 * **Ultra-Fast .ass Caption Generation:** Instead of drawing text onto image frames in Python, the captions\_engine.py dynamically generates an optimized Advanced SubStation Alpha (.ass) file. It handles styling, drop shadows, and that viral "current-word orange highlight" effect, allowing FFmpeg to burn the text instantly during the final merge.
 
@@ -74,9 +74,9 @@ python cli.py job-status <job_id>
 python cli.py shorts my_project.csv            # top segments heuristic
 ```
 
-## **🔌 MCP Server (New)**
+## **🔌 MCP Server (Experimental)**
 
-Drive H.A.V.E from any MCP client (Claude Desktop, Hermes, etc.):
+The MCP server is experimental. Drive H.A.V.E from an MCP client (Claude Desktop, Hermes, etc.):
 
 ```bash
 python mcp_server.py        # stdio transport

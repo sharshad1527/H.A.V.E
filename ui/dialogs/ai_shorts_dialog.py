@@ -102,6 +102,15 @@ class APIWorker(QThread):
             self.error.emit(str(e))
 
 
+def _get_settings_path():
+    """Return a per-user config path outside the repo directory."""
+    if os.name == "nt":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "have", "openrouter_settings.json")
+
+
 class AIShortsDialog(QDialog):
     def __init__(self, timeline_data, parent=None):
         super().__init__(parent)
@@ -113,7 +122,7 @@ class AIShortsDialog(QDialog):
             
         self.timeline_data = timeline_data
         self.selected_segment = None
-        self.settings_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "openrouter_settings.json")
+        self.settings_file = _get_settings_path()
         
         self.setup_ui()
         self.load_settings()
@@ -210,14 +219,18 @@ class AIShortsDialog(QDialog):
         splitter.setSizes([350, 650])
 
     def load_settings(self):
+        env_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
+        if env_key:
+            self.txt_api_key.setText(env_key)
         if os.path.exists(self.settings_file):
             try:
                 with open(self.settings_file, "r") as f:
                     data = json.load(f)
-                    self.txt_api_key.setText(data.get("openrouter_api_key", ""))
+                    if not env_key:
+                        self.txt_api_key.setText(data.get("openrouter_api_key", ""))
                     if "openrouter_model" in data:
                         self.combo_model.setCurrentText(data["openrouter_model"])
-            except:
+            except Exception:
                 pass
 
     def save_settings(self):
@@ -226,9 +239,10 @@ class AIShortsDialog(QDialog):
             "openrouter_model": self.combo_model.currentText().strip()
         }
         try:
+            os.makedirs(os.path.dirname(self.settings_file), exist_ok=True)
             with open(self.settings_file, "w") as f:
                 json.dump(data, f)
-        except:
+        except Exception:
             pass
             
     def compile_transcript(self):

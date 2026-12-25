@@ -1,14 +1,14 @@
 import os
-import subprocess
-import os
 import sys
-import math
 from collections import deque
-import cv2
-import numpy as np
 import re
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 from utils.paths import get_asset_path
+
+
+def _escape_ass_text(text):
+    """Strip ASS override braces and newlines from caption text."""
+    return str(text).replace("{", "").replace("}", "").replace("\r", " ").replace("\n", " ")
 
 def get_font_path():
     font_dir = get_asset_path("fonts")
@@ -300,7 +300,7 @@ def create_ass_file(timeline_data, width, height, output_path, disable_all_capti
         # Time Slice 1: Line Start -> First Word (All White)
         A_0 = line_words[0]["start"]
         if A_0 > l_start:
-            plain_text = " ".join(w["word"] for w in line_words)
+            plain_text = " ".join(_escape_ass_text(w["word"]) for w in line_words)
             ass_content.append(f"Dialogue: 0,{format_time(l_start)},{format_time(A_0)},Default,,0,0,0,,{text_prefix}{plain_text}")
 
         # Time Slice 2: Word-by-Word Orange Highlight Slicing
@@ -318,11 +318,12 @@ def create_ass_file(timeline_data, width, height, output_path, disable_all_capti
 
             display_words = []
             for j, curr_w in enumerate(line_words):
+                safe_word = _escape_ass_text(curr_w['word'])
                 if j == w_idx:
                     # Hex BGR format for Orange: 0070F7
-                    display_words.append(f"{{\\c&H0070F7&}}{curr_w['word']}{{\\c&HFFFFFF&}}")
+                    display_words.append(f"{{\\c&H0070F7&}}{safe_word}{{\\c&HFFFFFF&}}")
                 else:
-                    display_words.append(curr_w['word'])
+                    display_words.append(safe_word)
                     
             text_content = text_prefix + " ".join(display_words)
             ass_content.append(f"Dialogue: 0,{format_time(A_i)},{format_time(D_i)},Default,,0,0,0,,{text_content}")
@@ -330,7 +331,7 @@ def create_ass_file(timeline_data, width, height, output_path, disable_all_capti
         # Time Slice 3: Last Word -> Line End (All White)
         D_n = min(line_words[-1]["end"] + 0.1, l_end)
         if D_n < l_end:
-            plain_text = " ".join(w["word"] for w in line_words)
+            plain_text = " ".join(_escape_ass_text(w["word"]) for w in line_words)
             ass_content.append(f"Dialogue: 0,{format_time(D_n)},{format_time(l_end)},Default,,0,0,0,,{text_prefix}{plain_text}")
 
     with open(output_path, "w", encoding="utf-8") as f:

@@ -83,7 +83,7 @@ class SyncService:
         project.is_dirty = True
 
     @classmethod
-    def sync_project(cls, project, progress=None):
+    def sync_project(cls, project, model_size=None, progress=None):
         """One-call headless sync of a loaded ProjectState."""
         if not project.audio_path:
             raise ValueError("Project has no audio_path set.")
@@ -92,9 +92,10 @@ class SyncService:
 
         script_data = [{"image": c.media_path, "text": c.script_text}
                        for c in project.clips]
+        chosen_model = model_size if model_size is not None else project.whisper_model
         timeline, elapsed = cls.transcribe_and_sync(
             project.audio_path, script_data,
-            model_size=project.whisper_model, progress=progress)
+            model_size=chosen_model, progress=progress)
         cls.apply_timeline_to_project(project, timeline)
         return timeline, elapsed
 

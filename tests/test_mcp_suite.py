@@ -5,11 +5,11 @@ Covers: project lifecycle, clip surgery, settings, captions, render jobs
 """
 import asyncio, os, sys, time
 
-sys.path.insert(0, "/home/haiva/projects/HAVE")
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, REPO)
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SERVER_CMD = [sys.executable, os.path.join(REPO, "mcp_server.py")]
 D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_fixtures")
 os.makedirs(D, exist_ok=True)

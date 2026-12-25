@@ -27,10 +27,19 @@ os.makedirs(_PROJECTS_DIR, exist_ok=True)
 
 
 def _resolve(path: str) -> str:
-    """Resolve project paths against HAVE_PROJECTS_DIR when relative."""
-    if os.path.isabs(path):
-        return path
-    return os.path.join(_PROJECTS_DIR, path)
+    """Resolve a path inside HAVE_PROJECTS_DIR and reject escapes."""
+    if not path or not isinstance(path, str):
+        raise ValueError("Path must be a non-empty string.")
+    base = os.path.realpath(_PROJECTS_DIR)
+    candidate = path if os.path.isabs(path) else os.path.join(base, path)
+    resolved = os.path.realpath(candidate)
+    try:
+        common = os.path.commonpath([base, resolved])
+    except ValueError:
+        raise ValueError(f"Path escapes projects directory: {path}")
+    if common != base:
+        raise ValueError(f"Path escapes projects directory: {path}")
+    return resolved
 
 
 def _load(path: str):
@@ -47,7 +56,8 @@ def create_project(path: str, audio_path: str = None,
                    aspect_ratio: str = "16:9 (Horizontal)", fps: str = "60 FPS",
                    whisper_model: str = "Base") -> dict:
     """Create a brand-new project CSV. Optionally attach the voiceover audio now."""
-    p = ProjectService.create_project(_resolve(path), audio_path=audio_path,
+    safe_audio = _resolve(audio_path) if audio_path is not None else None
+    p = ProjectService.create_project(_resolve(path), audio_path=safe_audio,
                                       aspect_ratio=aspect_ratio, fps=fps,
                                       whisper_model=whisper_model)
     return ProjectService.get_project_state(p)
@@ -62,8 +72,9 @@ def set_project_settings(path: str, audio_path: str = None, aspect_ratio: str = 
     aspect ratio, fps, whisper model, strict cuts, gap threshold, vignette,
     captions on/off. Only provided fields change. Saves the project."""
     p = _load(path)
+    safe_audio = _resolve(audio_path) if audio_path is not None else None
     state = ProjectService.set_project_settings(
-        p, audio_path=audio_path, aspect_ratio=aspect_ratio, fps=fps,
+        p, audio_path=safe_audio, aspect_ratio=aspect_ratio, fps=fps,
         whisper_model=whisper_model, strict_cuts=strict_cuts,
         gap_threshold=gap_threshold, vignette=vignette,
         disable_all_captions=disable_all_captions)
@@ -114,7 +125,8 @@ def add_clip(path: str, media_path: str, script_text: str = "",
     """Add a new clip (image or video) to the timeline. Auto-detects
     Image/Video from extension unless media_type given."""
     p = _load(path)
-    added = ProjectService.add_clip(p, media_path, script_text,
+    safe_media = media_path if media_path.strip() == "BLANK_IMAGE" else _resolve(media_path)
+    added = ProjectService.add_clip(p, safe_media, script_text,
                                     media_type=media_type, position=position)
     ProjectService.save_project(p)
     return added
@@ -134,7 +146,8 @@ def update_clip_media(path: str, index: int, media_path: str,
                       media_type: str = None) -> dict:
     """Swap the media file of an existing clip (e.g. replace an image)."""
     p = _load(path)
-    updated = ProjectService.update_clip_media(p, index, media_path,
+    safe_media = media_path if media_path.strip() == "BLANK_IMAGE" else _resolve(media_path)
+    updated = ProjectService.update_clip_media(p, index, safe_media,
                                                media_type=media_type)
     ProjectService.save_project(p)
     return updated
@@ -184,10 +197,10 @@ def transcribe_and_sync(path: str, model_size: str = "base") -> dict:
     """Whisper-transcribe the voiceover and align script lines to word
     timestamps. Saves synced timings back into the project."""
     p = _load(path)
-    timeline, elapsed = SyncService.sync_project(p)
+    timeline, elapsed = SyncService.sync_project(p, model_size=model_size)
     ProjectService.save_project(p)
     return {"synced_lines": len(timeline), "elapsed_seconds": round(elapsed, 1),
-            "saved_to": p.filepath}
+            "saved_to": p.filepath, "model_size": model_size}
 
 
 @mcp.tool
@@ -198,11 +211,13 @@ def generate_captions(path: str) -> dict:
     p = _load(path)
     w, h = (1080, 1920) if "9:16" in (p.aspect_ratio or "") else (1920, 1080)
     render_data = SyncService.build_render_data(p)
-    base = os.path.splitext(os.path.basename(path))[0]
-    out = os.path.join(tempfile.gettempdir(), f"have_caps_{base}.ass")
+    with tempfile.NamedTemporaryFile(prefix="have_caps_", suffix=".ass", delete=False) as tmp:
+        out = tmp.name
     res = create_ass_file(render_data, w, h, out,
                           disable_all_captions=p.disable_all_captions)
     if not res or not os.path.exists(res):
+        if os.path.exists(out):
+            os.remove(out)
         raise RuntimeError("Caption generation produced no file.")
     return {"caption_file": res}
 
@@ -215,7 +230,7 @@ def start_render_job(path: str, output_path: str,
     """Start rendering the synced project in the background. Returns a job_id;
     poll with get_job_status. Never blocks on long renders."""
     p = _load(path)
-    out = output_path if os.path.isabs(output_path) else os.path.join(_PROJECTS_DIR, output_path)
+    out = _resolve(output_path)
     job_id = _jobs.start_render(p, out, burn_captions=burn_captions)
     return {"job_id": job_id, "output": out}
 
@@ -226,7 +241,7 @@ def render_project_blocking(path: str, output_path: str,
     """Render synchronously and wait. Only for short projects — prefer
     start_render_job for real videos."""
     p = _load(path)
-    out = output_path if os.path.isabs(output_path) else os.path.join(_PROJECTS_DIR, output_path)
+    out = _resolve(output_path)
     total = RenderService.render(p, out, burn_captions=burn_captions)
     return {"output": out, "render_seconds": round(total, 1)}
 
